@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-armed bandit simulator</title>
+<meta name="description" content="Interactive casino multi-armed bandit simulator comparing pure greedy, epsilon-greedy, UCB, and Thompson sampling.">
+<style>
+  :root {
+    --surface-0: #faf9f5;
+    --surface-1: #f1efe8;
+    --surface-2: #ffffff;
+    --text-primary: #1a1a19;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --border: rgba(0,0,0,0.10);
+    --border-strong: rgba(0,0,0,0.18);
+    --accent: #2a78d6;
+    --grid: #e1e0d9;
+    --radius: 8px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  html[data-theme="dark"] {
+    --surface-0: #1a1a19;
+    --surface-1: #262625;
+    --surface-2: #30302e;
+    --text-primary: #f5f5f0;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e87;
+    --border: rgba(255,255,255,0.12);
+    --border-strong: rgba(255,255,255,0.22);
+    --accent: #3987e5;
+    --grid: #2c2c2a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--surface-0);
+    color: var(--text-primary);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 0.25rem; }
+  .sub { color: var(--text-secondary); font-size: 15px; margin: 0 0 1.75rem; max-width: 70ch; }
+  h2 { font-size: 18px; font-weight: 600; margin: 2rem 0 0.75rem; }
+  p { font-size: 15px; color: var(--text-secondary); }
+  .card { background: var(--surface-1); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 16px; }
+  .param label { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; }
+  .param label b { color: var(--text-primary); font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 20px; }
+  input[type=number] {
+    width: 76px; height: 34px; padding: 0 8px; font-size: 14px; font-family: inherit;
+    background: var(--surface-2); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .mrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .mrow + .mrow { margin-top: 10px; }
+  .mtag { width: 28px; height: 28px; border-radius: 6px; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-shrink: 0; }
+  .mrow .lbl { font-size: 13px; color: var(--text-secondary); }
+  button {
+    font-family: inherit; font-size: 14px; padding: 9px 16px; border-radius: var(--radius);
+    background: var(--surface-2); color: var(--text-primary);
+    border: 1px solid var(--border-strong); cursor: pointer; transition: transform .06s, background .15s;
+  }
+  button:hover { background: var(--surface-1); }
+  button:active { transform: scale(0.98); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .actions { display: flex; gap: 10px; margin-top: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-bottom: 1rem; }
+  .kpi { background: var(--surface-1); border-radius: var(--radius); padding: 1rem; }
+  .kpi .k-label { font-size: 13px; color: var(--text-muted); }
+  .kpi .k-val { font-size: 24px; font-weight: 600; margin-top: 2px; }
+  .strats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .scard { background: var(--surface-1); border-radius: 12px; padding: 1rem; }
+  .scard .s-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .srow { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .srow .m { color: var(--text-muted); }
+  .srow .v { font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 8px; font-size: 12px; color: var(--text-secondary); }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .chart-cap { font-size: 13px; color: var(--text-secondary); margin: 1.25rem 0 6px; }
+  .chart-box { position: relative; width: 100%; margin-bottom: 0.5rem; }
+  .logs { display: flex; flex-direction: column; gap: 12px; }
+  .log-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .log-head .meta { color: var(--text-muted); font-weight: 400; }
+  .strip { display: flex; flex-wrap: wrap; gap: 2px; }
+  .cell { width: 8px; height: 14px; border-radius: 1px; }
+  .theme-btn { padding: 7px 12px; font-size: 13px; }
+  footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-muted); }
+  a { color: var(--accent); }
+  @media (max-width: 560px) { .kpis { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Multi-armed bandit simulator</h1>
+    </div>
+    <button class="theme-btn" id="themeBtn" aria-label="Toggle dark mode">Dark</button>
+  </header>
+  <p class="sub">A casino has four slot machines, each with an unknown payoff distribution. You have a limited number of pulls. Which machine do you play, and when do you stop exploring? Tune the machines and the strategy parameters below, then watch four classic algorithms compete on reward and regret.</p>
+
+  <div class="card">
+    <div class="card-title">Strategy parameters</div>
+    <div class="params">
+      <div class="param"><label><span>Epsilon (ε)</span><b id="epsOut">0.10</b></label><input type="range" id="eps" min="0" max="1" step="0.01" value="0.10"></div>
+      <div class="param"><label><span>UCB explore (c)</span><b id="cOut">1.4</b></label><input type="range" id="ucbc" min="0" max="4" step="0.1" value="1.4"></div>
+      <div class="param"><label><span>Pulls (steps)</span><b id="stepsOut">600</b></label><input type="range" id="steps" min="50" max="2000" step="50" value="600"></div>
+      <div class="param"><label><span>Seed</span><b id="seedOut">42</b></label><input type="range" id="seed" min="1" max="200" step="1" value="42"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Slot machines (payoff per pull)</div>
+    <div id="machineRows"></div>
+    <div class="actions">
+      <button class="primary" id="runBtn">Run simulation</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k-label">Best machine</div><div class="k-val" id="kpiBest">—</div></div>
+    <div class="kpi"><div class="k-label">Oracle max payoff</div><div class="k-val" id="kpiOracle">—</div></div>
+    <div class="kpi"><div class="k-label">Total pulls</div><div class="k-val" id="kpiSteps">—</div></div>
+  </div>
+
+  <div class="strats" id="stratCards"></div>
+
+  <div class="legend" id="stratLegend"></div>
+  <div class="chart-cap">Cumulative regret — lower is better (distance from the oracle)</div>
+  <div class="chart-box" style="height:250px;"><canvas id="regretChart" role="img" aria-label="Cumulative regret over time for each strategy"></canvas></div>
+
+  <div class="chart-cap">Cumulative reward — higher is better</div>
+  <div class="chart-box" style="height:250px;"><canvas id="rewardChart" role="img" aria-label="Cumulative reward over time for each strategy"></canvas></div>
+
+  <div class="chart-cap">Machine payoff distributions — overlap is what makes the problem hard</div>
+  <div class="legend" id="machineLegend"></div>
+  <div class="chart-box" style="height:220px;"><canvas id="distChart" role="img" aria-label="Reward probability distribution of each slot machine"></canvas></div>
+
+  <div class="chart-cap">Arm selection — how many times each strategy pulled each machine</div>
+  <div class="chart-box" style="height:260px;"><canvas id="armChart" role="img" aria-label="Number of pulls per machine for each strategy"></canvas></div>
+
+  <div class="chart-cap">Run log — the machine each strategy picked over time (left to right)</div>
+  <div class="logs" id="logs"></div>
+
+  <h2>How it works</h2>
+  <p><b style="color:var(--text-primary)">Pure greedy</b> tries each machine once, then always plays the current best average — cheap, but easily fooled by early luck. <b style="color:var(--text-primary)">ε-greedy</b> plays greedy but explores a random machine with probability ε. <b style="color:var(--text-primary)">UCB</b> picks by an optimistic upper confidence bound, exploring machines it is unsure about. <b style="color:var(--text-primary)">Thompson sampling</b> draws a plausible value for each machine from its posterior and plays the winner. <b style="color:var(--text-primary)">Regret</b> is the cumulative payoff lost versus always playing the true best machine — the headline "cost of indecision" number.</p>
+
+  <footer>
+    Built as a static single-page app. Charts by <a href="https://www.chartjs.org/" target="_blank" rel="noopener">Chart.js</a>. Open source — fork it and tweak the algorithms.
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  const letters = ['A','B','C','D'];
+  const stratNames = ['Pure greedy','ε-greedy','UCB','Thompson'];
+  const stratKeys = ['greedy','epsilon','ucb','thompson'];
+  const dashes = [[], [7,4], [2,4], [9,3,2,3]];
+  const defaults = [{m:1.2,s:1.0},{m:1.8,s:1.5},{m:1.5,s:0.7},{m:2.1,s:2.0}];
+
+  function isDark(){ return document.documentElement.getAttribute('data-theme') === 'dark'; }
+  function machineColors(){ return isDark() ? ['#3987e5','#199e70','#c98500','#2e9e2e'] : ['#2a78d6','#1baf7a','#eda100','#008300']; }
+  function stratColors(){ return isDark() ? ['#9085e9','#e66767','#d55181','#d95926'] : ['#4a3aa7','#e34948','#e87ba4','#eb6834']; }
+
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  function gaussian(rng){let u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  function argmax(a){let bi=0,bv=a[0];for(let i=1;i<a.length;i++)if(a[i]>bv){bv=a[i];bi=i;}return bi;}
+  function normPdf(x,mu,sig){return Math.exp(-0.5*Math.pow((x-mu)/sig,2))/(sig*Math.sqrt(2*Math.PI));}
+
+  const rowsEl = document.getElementById('machineRows');
+  function buildRows(){
+    const mc = machineColors();
+    rowsEl.innerHTML = '';
+    defaults.forEach((d,i)=>{
+      const row=document.createElement('div');
+      row.className='mrow';
+      row.innerHTML =
+        '<span class="mtag" style="background:'+mc[i]+'">'+letters[i]+'</span>'+
+        '<span class="lbl">mean</span><input type="number" id="mean'+i+'" value="'+d.m+'" step="0.1">'+
+        '<span class="lbl">std</span><input type="number" id="std'+i+'" value="'+d.s+'" step="0.1" min="0.01">';
+      rowsEl.appendChild(row);
+    });
+  }
+
+  function readMachines(){
+    return defaults.map((_,i)=>({mean:parseFloat(document.getElementById('mean'+i).value)||0, std:Math.max(0.01, parseFloat(document.getElementById('std'+i).value)||0.01)}));
+  }
+
+  function simulate(machines, p, seed){
+    const K=machines.length;
+    const bestMean=Math.max(...machines.map(m=>m.mean));
+    const bestArm=argmax(machines.map(m=>m.mean));
+    const out={};
+    stratKeys.forEach((s,si)=>{
+      const rng=mulberry32(seed+si*911+13);
+      const counts=new Array(K).fill(0), sums=new Array(K).fill(0), Q=new Array(K).fill(0);
+      const picks=[],cumReward=[],cumRegret=[];
+      let cr=0,reg=0,opt=0;
+      for(let t=0;t<p.steps;t++){
+        let arm;
+        if(t<K) arm=t;
+        else if(s==='greedy') arm=argmax(Q);
+        else if(s==='epsilon') arm = rng()<p.epsilon ? Math.floor(rng()*K) : argmax(Q);
+        else if(s==='ucb'){let bv=-Infinity;arm=0;for(let i=0;i<K;i++){const u=Q[i]+p.c*Math.sqrt(Math.log(t+1)/counts[i]);if(u>bv){bv=u;arm=i;}}}
+        else {let bv=-Infinity;arm=0;for(let i=0;i<K;i++){const th=Q[i]+gaussian(rng)/Math.sqrt(counts[i]);if(th>bv){bv=th;arm=i;}}}
+        const m=machines[arm];
+        const reward=m.mean+m.std*gaussian(rng);
+        counts[arm]++;sums[arm]+=reward;Q[arm]=sums[arm]/counts[arm];
+        cr+=reward;reg+=(bestMean-m.mean);if(arm===bestArm)opt++;
+        picks.push(arm);cumReward.push(cr);cumRegret.push(reg);
+      }
+      out[s]={picks,cumReward,cumRegret,counts,total:cr,regret:reg,optimalPct:opt/p.steps*100};
+    });
+    return {out,bestMean,bestArm};
+  }
+
+  function downsample(arrs, steps){
+    const maxPts=400;
+    const stride=Math.max(1,Math.ceil(steps/maxPts));
+    const labels=[];const cols=arrs.map(()=>[]);
+    for(let t=0;t<steps;t+=stride){labels.push(t+1);arrs.forEach((a,i)=>cols[i].push(Math.round(a[t]*100)/100));}
+    if((steps-1)%stride!==0){labels.push(steps);arrs.forEach((a,i)=>cols[i].push(Math.round(a[steps-1]*100)/100));}
+    return {labels,cols};
+  }
+
+  let charts={};
+  function destroyCharts(){Object.values(charts).forEach(c=>c&&c.destroy());charts={};}
+
+  function lineOpts(tick, grid){return{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>'pull '+i[0].label}}},elements:{point:{radius:0}},scales:{x:{grid:{display:false},ticks:{color:tick,maxTicksLimit:8},title:{display:true,text:'pull number',color:tick}},y:{grid:{color:grid},ticks:{color:tick}}}};}
+
+  function render(){
+    const dark=isDark();
+    const tick = dark ? '#8f8e87' : '#898781';
+    const grid = dark ? '#2c2c2a' : '#e1e0d9';
+    Chart.defaults.color = dark ? '#c3c2b7' : '#52514e';
+    const mCol=machineColors(), sCol=stratColors();
+
+    const machines=readMachines();
+    const p={epsilon:parseFloat(document.getElementById('eps').value),c:parseFloat(document.getElementById('ucbc').value),steps:parseInt(document.getElementById('steps').value)};
+    const seed=parseInt(document.getElementById('seed').value);
+    const sim=simulate(machines,p,seed);
+    const oracle=sim.bestMean*p.steps;
+
+    document.getElementById('kpiBest').textContent=letters[sim.bestArm]+' ('+machines[sim.bestArm].mean.toFixed(1)+')';
+    document.getElementById('kpiOracle').textContent=Math.round(oracle).toLocaleString();
+    document.getElementById('kpiSteps').textContent=p.steps.toLocaleString();
+
+    const cardsEl=document.getElementById('stratCards');cardsEl.innerHTML='';
+    stratKeys.forEach((s,i)=>{
+      const r=sim.out[s];
+      const card=document.createElement('div');
+      card.className='scard';
+      card.innerHTML=
+        '<div class="s-name"><span class="dot" style="background:'+sCol[i]+'"></span>'+stratNames[i]+'</div>'+
+        '<div class="srow"><span class="m">Reward</span><span class="v">'+r.total.toFixed(1)+'</span></div>'+
+        '<div class="srow"><span class="m">Regret</span><span class="v">'+r.regret.toFixed(1)+'</span></div>'+
+        '<div class="srow"><span class="m">Optimal</span><span class="v">'+r.optimalPct.toFixed(0)+'%</span></div>';
+      cardsEl.appendChild(card);
+    });
+
+    document.getElementById('stratLegend').innerHTML=stratNames.map((n,i)=>'<span><span style="width:14px;height:3px;border-radius:2px;background:'+sCol[i]+'"></span>'+n+'</span>').join('');
+    document.getElementById('machineLegend').innerHTML=letters.map((n,i)=>'<span><span class="dot" style="background:'+mCol[i]+'"></span>Machine '+n+'</span>').join('');
+
+    destroyCharts();
+
+    const regData=downsample(stratKeys.map(s=>sim.out[s].cumRegret),p.steps);
+    charts.regret=new Chart(document.getElementById('regretChart'),{type:'line',data:{labels:regData.labels,datasets:stratKeys.map((s,i)=>({label:stratNames[i],data:regData.cols[i],borderColor:sCol[i],borderWidth:2,borderDash:dashes[i],tension:0.1}))},options:lineOpts(tick,grid)});
+
+    const rewData=downsample(stratKeys.map(s=>sim.out[s].cumReward),p.steps);
+    charts.reward=new Chart(document.getElementById('rewardChart'),{type:'line',data:{labels:rewData.labels,datasets:stratKeys.map((s,i)=>({label:stratNames[i],data:rewData.cols[i],borderColor:sCol[i],borderWidth:2,borderDash:dashes[i],tension:0.1}))},options:lineOpts(tick,grid)});
+
+    const lo=Math.min(...machines.map(m=>m.mean-3*m.std));
+    const hi=Math.max(...machines.map(m=>m.mean+3*m.std));
+    const xs=[];for(let k=0;k<=120;k++)xs.push(lo+(hi-lo)*k/120);
+    charts.dist=new Chart(document.getElementById('distChart'),{type:'line',data:{labels:xs.map(x=>x.toFixed(1)),datasets:machines.map((m,i)=>({label:'Machine '+letters[i],data:xs.map(x=>normPdf(x,m.mean,m.std)),borderColor:mCol[i],backgroundColor:mCol[i]+'22',borderWidth:2,fill:true,tension:0.3}))},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},elements:{point:{radius:0}},scales:{x:{grid:{display:false},ticks:{color:tick,maxTicksLimit:9},title:{display:true,text:'payoff',color:tick}},y:{grid:{color:grid},ticks:{display:false},title:{display:true,text:'density',color:tick}}}}});
+
+    charts.arm=new Chart(document.getElementById('armChart'),{type:'bar',data:{labels:letters.map(l=>'Machine '+l),datasets:stratKeys.map((s,i)=>({label:stratNames[i],data:sim.out[s].counts,backgroundColor:sCol[i],borderRadius:4}))},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:tick}},y:{grid:{color:grid},ticks:{color:tick},title:{display:true,text:'pulls',color:tick}}}}});
+
+    const logsEl=document.getElementById('logs');logsEl.innerHTML='';
+    stratKeys.forEach((s,i)=>{
+      const picks=sim.out[s].picks;
+      const cap=150; let cells=picks; let note='';
+      if(picks.length>cap){const stride=Math.ceil(picks.length/cap);cells=picks.filter((_,idx)=>idx%stride===0);note=' (sampled every '+stride+' pulls)';}
+      const strip=cells.map(a=>'<span class="cell" title="machine '+letters[a]+'" style="background:'+mCol[a]+'"></span>').join('');
+      const counts=sim.out[s].counts.map((c,mi)=>letters[mi]+':'+c).join('  ');
+      const wrap=document.createElement('div');
+      wrap.innerHTML=
+        '<div class="log-head"><span class="dot" style="background:'+sCol[i]+'"></span>'+stratNames[i]+' <span class="meta">'+counts+note+'</span></div>'+
+        '<div class="strip">'+strip+'</div>';
+      logsEl.appendChild(wrap);
+    });
+  }
+
+  ['eps','ucbc','steps','seed'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.addEventListener('input',()=>{
+      const out=id==='eps'?'epsOut':id==='ucbc'?'cOut':id==='steps'?'stepsOut':'seedOut';
+      document.getElementById(out).textContent = id==='eps'?parseFloat(el.value).toFixed(2):id==='ucbc'?parseFloat(el.value).toFixed(1):el.value;
+    });
+  });
+  document.getElementById('runBtn').addEventListener('click',render);
+  document.getElementById('resetBtn').addEventListener('click',()=>{
+    document.getElementById('eps').value=0.10;document.getElementById('epsOut').textContent='0.10';
+    document.getElementById('ucbc').value=1.4;document.getElementById('cOut').textContent='1.4';
+    document.getElementById('steps').value=600;document.getElementById('stepsOut').textContent='600';
+    document.getElementById('seed').value=42;document.getElementById('seedOut').textContent='42';
+    defaults.forEach((d,i)=>{document.getElementById('mean'+i).value=d.m;document.getElementById('std'+i).value=d.s;});
+    render();
+  });
+
+  const themeBtn=document.getElementById('themeBtn');
+  function applyTheme(t){
+    document.documentElement.setAttribute('data-theme',t);
+    themeBtn.textContent = t==='dark' ? 'Light' : 'Dark';
+    buildRows();
+    render();
+  }
+  themeBtn.addEventListener('click',()=>applyTheme(isDark()?'light':'dark'));
+
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  buildRows();
+  applyTheme(prefersDark ? 'dark' : 'light');
+})();
+</script>
+</body>
+</html>
